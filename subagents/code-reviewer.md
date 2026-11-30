@@ -12,6 +12,7 @@
 5. [ ] **No Code Comments**: Are `//` and `/* */` comments completely absent from C# source files (`rules/code-style-no-comments.md`)?
 6. [ ] **UI Effects & Batching**: Are DOM `overflow: hidden` + rotated child wipes and runtime `new Material()` avoided in favor of zero-stencil `MeshGenerationContext.Allocate` or shared materials (`rules/suif-effects-and-animations.md`)?
 7. [ ] **Visual & Draw Call Verification**: Were UI/scene changes visually checked via MCP `game_view` and audited for draw call regressions (`rules/unity-cli-standard.md`)?
+8. [ ] **Addressables DTO & Zero-Data Views**: Are static catalogs stored in Addressables `ScriptableObject`s (`IDtoSource<TDto>`), projected via `ReadOnlyCatalogCache` / `IDataLease<TDto>` with proper `Release()`, and free of hardcoded fallback data in Models, Formatters, and Views (`rules/suif-addressables-dto.md`)?
 
 ---
 
