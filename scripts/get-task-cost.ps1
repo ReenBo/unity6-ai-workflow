@@ -142,11 +142,90 @@ if ($scopedSteps.Count -gt 1) {
     } catch { }
 }
 
-# Pricing estimation (Gemini 2.5 / 3.8 Flash default rates: $0.075 / 1M input, $0.01875 / 1M cache, $0.30 / 1M output)
-$rateInput = 0.075 / 1000000.0
-$rateCache = 0.01875 / 1000000.0
-$rateOutput = 0.30 / 1000000.0
-$estimatedCost = ($uncachedIn * $rateInput) + ($cachedIn * $rateCache) + ($outputTokens * $rateOutput)
+function Format-ModelDisplayName {
+    param([string]$ModelId)
+
+    if ([string]::IsNullOrWhiteSpace($ModelId)) {
+        return "Unknown"
+    }
+
+    $normalized = $ModelId.Trim()
+    $suffix = ""
+    if ($normalized -match '^(.+)-(high|medium|low|minimal)$') {
+        $normalized = $matches[1]
+        $tier = $matches[2].Substring(0, 1).ToUpper() + $matches[2].Substring(1).ToLower()
+        $suffix = " ($tier)"
+    }
+
+    $parts = $normalized -split '-' | ForEach-Object {
+        if ($_ -match '^(gpt)$') {
+            $_.ToUpper()
+        } elseif ($_ -match '^\d+(\.\d+)?$') {
+            $_
+        } elseif ($_.Length -gt 0) {
+            $_.Substring(0, 1).ToUpper() + $_.Substring(1)
+        }
+    }
+
+    return (($parts -join ' ') + $suffix).Trim()
+}
+
+function Get-ModelRates {
+    param([string]$ModelId)
+
+    $id = if ($ModelId) { $ModelId.ToLowerInvariant() } else { "" }
+
+    if ($id -match 'flash-lite') {
+        return @{ Input = 0.02 / 1000000.0; Cache = 0.005 / 1000000.0; Output = 0.10 / 1000000.0 }
+    }
+    if ($id -match 'flash') {
+        return @{ Input = 0.075 / 1000000.0; Cache = 0.01875 / 1000000.0; Output = 0.30 / 1000000.0 }
+    }
+    if ($id -match 'opus') {
+        return @{ Input = 15.0 / 1000000.0; Cache = 1.50 / 1000000.0; Output = 75.0 / 1000000.0 }
+    }
+    if ($id -match 'haiku') {
+        return @{ Input = 0.80 / 1000000.0; Cache = 0.08 / 1000000.0; Output = 4.00 / 1000000.0 }
+    }
+    if ($id -match 'sonnet|claude') {
+        return @{ Input = 3.00 / 1000000.0; Cache = 0.30 / 1000000.0; Output = 15.00 / 1000000.0 }
+    }
+    if ($id -match 'pro|hydrogen|ultra') {
+        return @{ Input = 1.25 / 1000000.0; Cache = 0.3125 / 1000000.0; Output = 10.00 / 1000000.0 }
+    }
+
+    return @{ Input = 0.075 / 1000000.0; Cache = 0.01875 / 1000000.0; Output = 0.30 / 1000000.0 }
+}
+
+$estimatedCost = 0.0
+$modelCounts = @{}
+foreach ($p in $plannerSteps) {
+    $mId = if ($p.PSObject.Properties['model'] -and $p.model) { [string]$p.model } else { "" }
+    $mKey = if ($mId) { $mId } else { "unknown" }
+    if ($modelCounts.ContainsKey($mKey)) {
+        $modelCounts[$mKey]++
+    } else {
+        $modelCounts[$mKey] = 1
+    }
+
+    $rates = Get-ModelRates -ModelId $mId
+    $pIn = if ($p.input_tokens) { [double]$p.input_tokens } else { 0.0 }
+    $pCache = if ($p.cache_read_tokens) { [double]$p.cache_read_tokens } else { 0.0 }
+    $pOut = if ($p.output_tokens) { [double]$p.output_tokens } else { 0.0 }
+    $estimatedCost += ($pIn * $rates.Input) + ($pCache * $rates.Cache) + ($pOut * $rates.Output)
+}
+
+$modelSummary = "Unknown"
+if ($modelCounts.Count -gt 0) {
+    $sortedModels = $modelCounts.GetEnumerator() | Sort-Object Value -Descending
+    $primaryDisplay = Format-ModelDisplayName -ModelId $sortedModels[0].Key
+    if ($modelCounts.Count -eq 1) {
+        $modelSummary = $primaryDisplay
+    } else {
+        $modelSummary = "$primaryDisplay (+$($modelCounts.Count - 1) other)"
+    }
+}
+
 $costFormatted = if ($estimatedCost -lt 0.01) { "< `$0.01" } else { "`$$([Math]::Round($estimatedCost, 4))" }
 
 # Budget Threshold Evaluation
@@ -170,6 +249,7 @@ $budgetStatus = if ($isThresholdExceeded) {
 
 $resultObject = [PSCustomObject]@{
     Scope              = $scopeDescription
+    Model              = $modelSummary
     PlannerCalls       = $plannerSteps.Count
     UncachedInput      = $uncachedIn
     CacheRead          = $cachedIn
@@ -190,7 +270,7 @@ if ($Format -eq "Json") {
 }
 
 if ($Format -eq "Summary") {
-    Write-Output "[$($scopeDescription)] Tokens: $totalBilledTokens (In: $uncachedIn, Cache: $cachedIn ($cacheHitRatio%), Out: $outputTokens) | Turns: $($plannerSteps.Count) | Time: $durationStr | Cost: $costFormatted"
+    Write-Output "[$($scopeDescription)] Model: $modelSummary | Tokens: $totalBilledTokens (In: $uncachedIn, Cache: $cachedIn ($cacheHitRatio%), Out: $outputTokens) | Turns: $($plannerSteps.Count) | Time: $durationStr | Cost: $costFormatted"
     return
 }
 
@@ -201,13 +281,14 @@ $rowFormat = "| {0,-23} | {1,-33} |"
 Write-Output $separator
 Write-Output ("| " + ("{0,-59}" -f "TASK TOKEN & COST METRICS ($scopeDescription)") + " |")
 Write-Output $separator
+Write-Output ($rowFormat -f "Model", $modelSummary)
 Write-Output ($rowFormat -f "Uncached Input", ("{0:N0} tokens" -f $uncachedIn))
 Write-Output ($rowFormat -f "Prompt Cache Read", ("{0:N0} tokens ({1} hit)" -f $cachedIn, "$cacheHitRatio%"))
 Write-Output ($rowFormat -f "Output Generated", ("{0:N0} tokens" -f $outputTokens))
 Write-Output ($rowFormat -f "Total Context Seen", ("{0:N0} tokens" -f $totalContext))
 Write-Output ($rowFormat -f "Model Turns", ("{0} calls" -f $plannerSteps.Count))
 Write-Output ($rowFormat -f "Task Duration", $durationStr)
-Write-Output ($rowFormat -f "Estimated Cost", ("~{0} (Gemini Flash)" -f $costFormatted))
+Write-Output ($rowFormat -f "Estimated Cost", ("~{0} (est.)" -f $costFormatted))
 Write-Output ($rowFormat -f "Budget Status", $budgetStatus)
 Write-Output $separator
 
