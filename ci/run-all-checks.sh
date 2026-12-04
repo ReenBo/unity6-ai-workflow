@@ -20,6 +20,12 @@ else
     SKILLS_DIR="$WORKFLOW_ROOT/skills"
     [ ! -d "$SKILLS_DIR" ] && SKILLS_DIR="$PROJECT_PATH/skills"
 
+    BUDGET_SCRIPT="$WORKFLOW_ROOT/scripts/check-rules-budget.sh"
+    [ ! -f "$BUDGET_SCRIPT" ] && BUDGET_SCRIPT="$PROJECT_PATH/scripts/check-rules-budget.sh"
+    if [ -f "$BUDGET_SCRIPT" ]; then
+        bash "$BUDGET_SCRIPT" "$(dirname "$(dirname "$BUDGET_SCRIPT")")" || exit 1
+    fi
+
     # Fallback to shell scripts if python is not available
     if [ -f "$SKILLS_DIR/vcontainer-auditor/scripts/audit-vcontainer.sh" ]; then
         bash "$SKILLS_DIR/vcontainer-auditor/scripts/audit-vcontainer.sh" "$PROJECT_PATH"

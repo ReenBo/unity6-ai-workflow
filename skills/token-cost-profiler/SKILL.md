@@ -42,6 +42,7 @@ description: Analyzes execution transcripts for token consumption spikes, tool p
    - If styles/markup were touched: *Recommend Fast-Path (Tier 0) to eliminate subagent dispatch tax.*
    - If terminal output exceeded 50 lines: *Recommend piping through grep / Select-String or using Unity CLI concise modes.*
    - If repetitive retries detected: *Advise manual inspection or targeted compiler error querying.*
+   - If model/effort switched mid-session or idle gaps `> 5 min` exist: *Flag KV cache invalidation vs idle cache decay so prompt bloat is not misdiagnosed.*
 4. **Report Generation**:
    - Output concise diagnostic Markdown card into chat and attach to Tier 2 execution logs if critical.
 

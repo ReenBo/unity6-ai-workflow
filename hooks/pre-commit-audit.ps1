@@ -6,6 +6,12 @@ $workflowRoot = Split-Path -Parent $scriptDir
 
 $vcontainerScript = Join-Path $workflowRoot "skills/vcontainer-auditor/scripts/audit-vcontainer.ps1"
 $gcScript = Join-Path $workflowRoot "skills/memory-gc-profiler/scripts/check-allocations.ps1"
+$budgetScript = Join-Path $workflowRoot "scripts/check-rules-budget.ps1"
+
+if (Test-Path $budgetScript) {
+    & $budgetScript -WorkflowRoot $workflowRoot
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 
 # Run VContainer Check
 if (Test-Path $vcontainerScript) {

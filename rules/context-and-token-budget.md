@@ -57,3 +57,20 @@ public interface IMiningCalculator {
 ## 6. Terminal Output Budgeting
 - **Pipelined Output Bounding**: Always truncate potentially large terminal outputs using `Select-Object -Last 50` (PowerShell) or `Select-String` (grep).
 - **Targeted Test Execution**: Run only the specific test or assembly matching the modified file via `unity test --filter <TestName>` rather than running the entire project suite.
+
+---
+
+## 7. Write Chunking & Transport Guardrails (SSE EOF Prevention)
+Large single-call payloads buffer in JSON while the SSE stream stays silent, risking `unexpected EOF` timeouts and costly client retries:
+- **ASCII Code (`C#`, `USS`, `UXML`, `JSON`, Scripts)**: Keep each `write_file` call **<= 6–7 KB** (~140–160 lines).
+- **Cyrillic / Non-ASCII Markdown & HTML**: Keep each `write_file` call **<= 4–5 KB** (~80–100 lines); split larger files with `Append: true` or skeleton + `edit_file`.
+- **Inline Terminal Scripts**: Keep inline scripts in `run_command` **<= 3–4 KB**; write longer scripts to a file in `scratch/` first.
+- **Turn Limit**: Execute at most **one** large `write_file` per turn.
+
+---
+
+## 8. Timeouts, Rule Size Caps & Windows Hygiene
+- **Long Command Watchdog (`NotificationTimeoutSeconds: 50`)**: Set `NotificationTimeoutSeconds: 50` on `run_command` for long Unity CLI (`unity recompile`, `unity test`) or CI checks. When the 50s notification fires, **do not kill** a healthy progressing build or test suite — inspect `manage_task` (`status`) first, and abort/escalate only if the process is genuinely stuck (e.g., modal Editor dialog or frozen loop).
+- **Rule & Skill File Ceiling (`< 20 KB`)**: Antigravity silently truncates `AGENTS.md`, `rules/*.md`, and `SKILL.md` at `24,000` bytes and demotes excess rules beyond the `20,000`-token `defaultRulesBudget`. Keep every rule/skill file under `20,000` bytes and move large reference tables into `references/`.
+- **Compaction & KV Cache**: Never switch model effort (`High` ↔ `XHigh`) mid-chat. Run `/compact` around `350K–420K` tokens on `High`.
+- **Windows 10/11 Shell & Git**: `run_command` uses Windows PowerShell 5.1 (use `;` instead of `&&`, no `||` or `??`). Skip `WindowsApps\python.exe` stubs, and check `.git/config` for `extensions.worktreeConfig = true` if subagent `share`/`branch` workspaces fail.

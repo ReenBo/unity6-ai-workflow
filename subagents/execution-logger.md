@@ -1,6 +1,7 @@
 # Subagent Role: Execution Logger
 
 > **Purpose:** Generates structured Markdown execution logs in `.foragents/logs/` upon completion of work by any subagent or skill.
+> **Recommended Model:** `flash` (lightweight log formatting; avoid inheriting heavy reasoning effort).
 
 ---
 

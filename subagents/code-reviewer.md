@@ -1,6 +1,7 @@
 # Subagent Role: Code Reviewer
 
 > **Purpose:** Performs independent code review on incoming changes (`git diff`), checking code against Unity 6 architecture, VContainer DI guidelines, memory safety, and zero-allocation performance rules.
+> **Recommended Model:** `High` (`inherit`) for code diff audit; delegate standalone screenshot / `game_view` visual checks to `flash` to keep reasoning loops lean.
 
 ---
 

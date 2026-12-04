@@ -51,6 +51,15 @@ if ($hasPython -and (Test-Path $runnerScript)) {
         $skillsDir = "$ProjectPath/skills"
     }
 
+    # Run Rule & Skill Size Budget Check
+    $budgetScript = Join-Path $workflowRoot "scripts/check-rules-budget.ps1"
+    if (-not (Test-Path $budgetScript)) { $budgetScript = "$ProjectPath/scripts/check-rules-budget.ps1" }
+    if (Test-Path $budgetScript) {
+        $global:LASTEXITCODE = 0
+        & $budgetScript -WorkflowRoot (Split-Path -Parent (Split-Path -Parent $budgetScript))
+        if (-not $? -or $global:LASTEXITCODE -ne 0) { $allPassed = $false }
+    }
+
     # Run VContainer Auditor
     $vcontainerScript = "$skillsDir/vcontainer-auditor/scripts/audit-vcontainer.ps1"
     if (Test-Path $vcontainerScript) {

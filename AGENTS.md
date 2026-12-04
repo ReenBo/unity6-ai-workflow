@@ -50,7 +50,7 @@ When `Auto mode` is active (default), the Primary Agent autonomously classifies 
 2. **`Self-Correction Protocol` (Auto-Debugger & Escalation)**: On compilation or test failures, the agent performs up to 2 surgical fixes based on stack traces. If 2 attempts fail, execution stops immediately and emits a structured Escalation Report (Error, 2 Attempted Fixes, Clarifying Question).
 3. **`Human-in-the-Loop Protocol` (PII Approval)**: All operations involving personal data, secrets, or hardcoded paths require explicit developer confirmation.
 4. **`Feedback Loop & /learn` (Continuous Learning)**: Developer feedback is immediately persisted into project memory and never repeated.
-5. **`Developer Interview Protocol` (Complexity Tiers & Auto Mode)**: At Step 0, the agent conducts an interactive interview prioritizing `(Recommended) Auto mode`, allowing fast-path bypass of heavy subagents.
+5. **`Developer Interview Protocol` (Complexity Tiers & Auto Mode)**: At Step 0, if `Auto mode` is active and requirements are unambiguous, immediately announce the selected Tier and proceed without blocking (0s idle). Reserve interactive `ask_question` pauses strictly for genuine ambiguity.
 6. **`Loop & Token Budget Guard` (Iteration Limits & Circuit Breaker)**: A hard limit of 5 retry loops per subagent execution and a **15-Step Tool Call Circuit Breaker** per subtask to prevent runaway tool loops without milestones.
 7. **`Autonomous Project Setup Guard` (.foragents Auto-Creation)**: If `.foragents/` or `.foragents/PROJECT_MEMORY.md` is missing in the host project root, the workflow automatically initializes it from `.agents/PROJECT_MEMORY_TEMPLATE.md` without requiring manual developer setup.
 8. **`Unity CLI & MCP Tools Guard` (Zero-Latency Introspection & Scene Verification)**: When Unity Editor is active, all compilation verification, test running, and error diagnostics are routed through the `unity` CLI and Unity MCP Server (`com.unity.pipeline`). Raw `Editor.log` ingestion is strictly prohibited to optimize token budgets. Furthermore, before completing any task modifying scene or UI objects, agents MUST perform visual verification via MCP `game_view` (`rules/unity-cli-standard.md`).
@@ -81,6 +81,13 @@ When `Auto mode` is active (default), the Primary Agent autonomously classifies 
    - **Targeted Tests**: Run targeted tests (`--filter`) rather than whole test suites.
    - **No Redundant Code Printing**: Do not reprint full modified code in chat responses; use clickable links to file and line ranges.
    - **Surgical Diff Only**: Refactoring or touching adjacent untouched code outside the immediate task scope is prohibited.
+8. **Model & Effort Routing Policy**:
+   - **Default Effort (`High` Only)**: Operate on `High` across **all Tiers (Tier 0–3)**. Never switch effort level mid-chat (invalidates KV cache).
+   - **No Autonomous `XHigh`**: Agents must NEVER request or switch to `XHigh`. It is reserved strictly for rare manual developer escalation in a fresh chat (`< 120K`) when `High` hits an architectural or debugging deadlock.
+   - **Lightweight Subagent Routing**: Pass `Model: "flash"` for visual/UI inspection (`game_view`, `browser`) and lightweight logging/tracking (`Execution Logger`, Tier 0/1 helpers); keep `High` (`inherit`) for `Code Architect`, `Code Writer`, `Code Reviewer` (diff), and `Auto-Fixer`.
+9. **Antigravity Transport, Size Caps & Windows Hygiene** (`rules/context-and-token-budget.md`):
+   - Keep every `AGENTS.md`, `rules/*.md`, and `SKILL.md` strictly **< 20 KB** (silent IDE truncation at `24,000` bytes).
+   - Chunk `write_file` payloads (`<= 6–7 KB` ASCII, `<= 4–5 KB` Cyrillic/Markdown) and set `NotificationTimeoutSeconds: 50` on long `run_command` calls (inspect `manage_task` before aborting healthy builds).
 
 ---
 
