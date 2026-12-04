@@ -1,0 +1,25 @@
+{
+  "unity6-session-guard": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/ide-guard.ps1 -Event SessionStart || bash ./hooks/ide-guard.sh SessionStart",
+        "timeout": 15
+      }
+    ]
+  },
+  "unity6-tool-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/ide-guard.ps1 -Event PreToolUse || bash ./hooks/ide-guard.sh PreToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
