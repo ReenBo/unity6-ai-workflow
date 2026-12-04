@@ -37,15 +37,16 @@ Before processing any task, Task Analyzer ensures that the host project is initi
 
 ## 💬 3. Developer Interview & Task Complexity Tiers (Auto Mode Protocol)
 
-To eliminate unnecessary token consumption and multi-agent dispatch tax, the Task Analyzer classifies tasks into Complexity Tiers (Tier 0 to Tier 3) and conducts an interactive developer interview:
+To eliminate unnecessary token consumption and KV-cache cooling pauses, the Task Analyzer classifies tasks into Complexity Tiers (Tier 0 to Tier 3):
 
-* **Question**: *"Which execution mode and complexity tier should be used for this task?"*
+* **Auto Mode Fast-Start (Zero Wait)**: When `Auto mode` is active and task intent is clear, announce the selected Tier and proceed immediately without blocking on `ask_question`. Reserve interactive questions strictly for genuine architectural ambiguity.
+* **Manual Mode / Explicit Interview Question**: *"Which execution mode and complexity tier should be used for this task?"*
 * **Standard Options**:
   1. `(Recommended) Auto mode`: The agent autonomously analyzes task scope, touched files, and keywords to select the optimal Tier.
   2. `Tier 0: Micro-Fix (Fast-Path)`: Direct execution by Primary Agent. **Subagents strictly prohibited** (up to 90% token savings).
   3. `Tier 1: Prototype / Spike`: Fast drafting without Architect specs or NUnit test suites (Primary Agent / Code Writer + Code Reviewer).
-  4. `Tier 2: Standard Feature / Fix`: Standard multi-agent pipeline (Task Analyzer -> Architect -> Writer -> Reviewer -> Warm Tests).
-  5. `Tier 3: Mission-Critical Architecture`: Full pipeline with comprehensive audits (PII, GC, Security, Warm Tests, and MCP `game_view` Scene Verification).
+  4. `Tier 2: Standard Feature / Fix`: Standard multi-agent pipeline (Task Analyzer -> Architect -> Writer -> Reviewer -> Warm Tests) on `High`.
+  5. `Tier 3: Mission-Critical Architecture`: Full pipeline with comprehensive audits (PII, GC, Security, Warm Tests, and MCP `game_view` Scene Verification) on `High` (`XHigh` is disabled by default unless manually escalated by the developer in a fresh chat).
 
 ---
 
