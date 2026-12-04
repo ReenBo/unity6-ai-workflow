@@ -20,6 +20,36 @@ if sys.platform == "win32":
 def print_banner(text, color_code="36"):
     print(f"\033[{color_code}m{text}\033[0m")
 
+def check_rules_budget():
+    print_banner("\n[0/3] Running Rule & Skill Size Budget Check (Python)...", "33")
+    workflow_root = Path(__file__).resolve().parent.parent
+    rule_files = []
+    agents_md = workflow_root / "AGENTS.md"
+    if agents_md.exists():
+        rule_files.append(agents_md)
+    rules_dir = workflow_root / "rules"
+    if rules_dir.is_dir():
+        rule_files.extend(rules_dir.glob("*.md"))
+    skills_dir = workflow_root / "skills"
+    skill_files = list(skills_dir.glob("*/SKILL.md")) if skills_dir.is_dir() else []
+
+    total_rules_bytes = sum(f.stat().st_size for f in rule_files)
+    failed = False
+    for f in rule_files + skill_files:
+        size = f.stat().st_size
+        if size > 20000:
+            print(f"\033[31m  [FAIL] {f.name}: {size} B > 20000 B cap (IDE truncates at 24000 B)\033[0m")
+            failed = True
+        elif size > 18000:
+            print(f"\033[33m  [WARN] {f.name}: {size} B (approaching 20000 B cap)\033[0m")
+
+    print(f"  Combined AGENTS.md + rules/*.md: {total_rules_bytes} bytes")
+    if total_rules_bytes > 65000:
+        print(f"\033[33m  [WARN] Combined rules size ({total_rules_bytes} B) approaches 20K-token defaultRulesBudget.\033[0m")
+    if not failed:
+        print_banner("  Rule & Skill Size Budget Check Passed.", "32")
+    return not failed
+
 def audit_vcontainer(project_root):
     print_banner("\n[1/3] Running VContainer & POCO Audit (Python)...", "33")
     mono_count = 0
@@ -115,6 +145,7 @@ def main():
     project_root = sys.argv[1] if len(sys.argv) > 1 else "."
     
     success = True
+    success &= check_rules_budget()
     success &= audit_vcontainer(project_root)
     success &= scan_pii_and_secrets(project_root)
     success &= check_gc_allocations(project_root)

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 Analyzes transcript logs to isolate token bottlenecks, heavy tool payloads, and prompt bloat.
 
@@ -77,11 +77,41 @@ foreach ($ps in $plannerSteps) {
 }
 $toolStats = $toolCalls | Group-Object | Select-Object Name, Count | Sort-Object Count -Descending
 
-# 4. Cache Efficiency
+# 4. Cache Efficiency & Cache Killers (Session-wide model switches & >5m idle gaps)
 $totalUncached = ($plannerSteps | Measure-Object -Property input_tokens -Sum).Sum
 $totalCached = ($plannerSteps | Measure-Object -Property cache_read_tokens -Sum).Sum
 $totalSeen = $totalUncached + $totalCached
 $cacheRatio = if ($totalSeen -gt 0) { [Math]::Round(($totalCached / $totalSeen) * 100, 1) } else { 0 }
+
+$allPlanner = $steps | Where-Object { $_.type -eq "PLANNER_RESPONSE" }
+$modelSwitches = @()
+$prevModel = $null
+foreach ($ps in $allPlanner) {
+    $m = if ($ps.PSObject.Properties['model'] -and $ps.model) { [string]$ps.model } else { $null }
+    if ($m) {
+        if ($prevModel -and $m -ne $prevModel) {
+            $modelSwitches += "Step $($ps.step_index): $prevModel -> $m"
+        }
+        $prevModel = $m
+    }
+}
+
+$idleGaps = @()
+$prevTime = $null
+foreach ($st in $steps) {
+    if ($st.PSObject.Properties['created_at'] -and $st.created_at) {
+        try {
+            $currTime = [DateTime]::Parse([string]$st.created_at).ToUniversalTime()
+            if ($prevTime) {
+                $gapMin = ($currTime - $prevTime).TotalMinutes
+                if ($gapMin -gt 5.0) {
+                    $idleGaps += [PSCustomObject]@{ Step = $st.step_index; Minutes = [Math]::Round($gapMin, 1) }
+                }
+            }
+            $prevTime = $currTime
+        } catch { }
+    }
+}
 
 # Formatting Output
 Write-Output "================================================================="
@@ -89,6 +119,13 @@ Write-Output "🕵️ TOKEN & COST PROFILER: BOTTLENECK DIAGNOSTIC REPORT"
 Write-Output "================================================================="
 Write-Output "Analysis Scope: Current Task (from step $startIdx)"
 Write-Output "Cache Hit Efficiency: $cacheRatio% (Cached: $totalCached / Context: $totalSeen)"
+if ($modelSwitches.Count -gt 0) {
+    Write-Output "Model/Effort Switches (Session): $($modelSwitches.Count) ($($modelSwitches -join '; '))"
+}
+if ($idleGaps.Count -gt 0) {
+    $maxGap = ($idleGaps | Measure-Object -Property Minutes -Maximum).Maximum
+    Write-Output "Idle Cache Decay Gaps (>5 min): $($idleGaps.Count) (max ${maxGap}m)"
+}
 Write-Output ""
 
 Write-Output "--- TOP MODEL CONTEXT SPIKES ---"
@@ -114,7 +151,14 @@ Write-Output ""
 
 Write-Output "--- ACTIONABLE BOTTLENECK RECOMMENDATIONS ---"
 $adviceCount = 0
-if ($cacheRatio -lt 70 -and $totalSeen -gt $ThresholdTokens) {
+if ($modelSwitches.Count -gt 0) {
+    Write-Output "💡 [KV Cache Reset]: Model/effort switched mid-session ($($modelSwitches -join '; ')). Keep effort constant (High) within a chat."
+    $adviceCount++
+}
+if ($cacheRatio -lt 70 -and $idleGaps.Count -gt 0) {
+    Write-Output "💡 [Idle Cache Decay]: Low CHR ($cacheRatio%) coincides with $($idleGaps.Count) idle gap(s) >5 min — decay is likely due to inactivity rather than prompt bloat."
+    $adviceCount++
+} elseif ($cacheRatio -lt 70 -and $totalSeen -gt $ThresholdTokens) {
     Write-Output "💡 [Prompt Cache]: Cache hit is low ($cacheRatio%). Minimize dynamic text injected before static instruction blocks."
     $adviceCount++
 }
